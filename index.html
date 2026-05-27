@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGL Flow Simulation — CHINGTECH</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      background: #0d0d12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', -apple-system, sans-serif;
+      gap: 3rem;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: clamp(1.5rem, 4vw, 2.5rem);
+      font-weight: 200;
+      letter-spacing: 0.25em;
+      color: transparent;
+      background: linear-gradient(135deg, #c7ffbc, #2dffce, #60a5fa);
+      -webkit-background-clip: text;
+      background-clip: text;
+      text-align: center;
+    }
+
+    .cards {
+      display: flex;
+      gap: 2rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    a.card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 260px;
+      height: 160px;
+      border-radius: 1rem;
+      text-decoration: none;
+      transition: transform 0.25s, box-shadow 0.25s;
+      gap: 0.75rem;
+      cursor: pointer;
+    }
+    a.card:hover { transform: translateY(-4px); }
+
+    a.card.dark {
+      background: #101010;
+      border: 1px solid rgba(255,255,255,0.1);
+      box-shadow: 0 0 40px rgba(45,255,206,0.08);
+    }
+    a.card.dark:hover { box-shadow: 0 8px 40px rgba(45,255,206,0.2); }
+    a.card.dark .label { color: rgba(255,255,255,0.7); }
+    a.card.dark .sub   { color: rgba(255,255,255,0.25); }
+
+    a.card.light {
+      background: #f5f4f0;
+      border: 1px solid rgba(0,0,0,0.08);
+      box-shadow: 0 0 40px rgba(0,0,0,0.05);
+    }
+    a.card.light:hover { box-shadow: 0 8px 40px rgba(0,0,0,0.12); }
+    a.card.light .label { color: rgba(0,0,0,0.7); }
+    a.card.light .sub   { color: rgba(0,0,0,0.3); }
+
+    .label {
+      font-size: 1.1rem;
+      font-weight: 300;
+      letter-spacing: 0.15em;
+    }
+    .sub {
+      font-size: 0.75rem;
+      font-family: ui-monospace, monospace;
+      letter-spacing: 0.1em;
+    }
+
+    footer {
+      font-family: ui-monospace, monospace;
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.15);
+      letter-spacing: 0.1em;
+      text-align: center;
+    }
+    footer a { color: rgba(255,255,255,0.3); text-decoration: none; }
+    footer a:hover { color: rgba(255,255,255,0.6); }
+  </style>
+</head>
+<body>
+  <h1>WEBGL FLOW SIMULATION</h1>
+
+  <div class="cards">
+    <a class="card dark" href="./dark/">
+      <span class="label">暗黑版</span>
+      <span class="sub">screen · 螢光流體</span>
+    </a>
+    <a class="card light" href="./light/">
+      <span class="label">淺色版</span>
+      <span class="sub">multiply · 墨水流體</span>
+    </a>
+  </div>
+
+  <footer>
+    Fluid simulation based on
+    <a href="https://github.com/PavelDoGreat/WebGL-Fluid-Simulation" target="_blank">
+      PavelDoGreat/WebGL-Fluid-Simulation
+    </a>
+    (MIT) ·
+    <a href="https://github.com/yazelin/webgl-flow-simulation" target="_blank">
+      Source on GitHub
+    </a>
+  </footer>
+</body>
+</html>

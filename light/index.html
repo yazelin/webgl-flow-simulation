@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHINGTECH — 淺色版</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; }
+
+    .scene {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Layer 1: 米白底 */
+    .scene__base {
+      position: absolute;
+      inset: 0;
+      background: #f5f4f0;
+      z-index: 0;
+    }
+
+    /* Layer 2: Canvas 2D 字符網格 */
+    #charCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* Layer 3: WebGL 流體
+       invert(1)    → 黑底變白底，亮色變成深色
+       mix-blend-mode: multiply → 白色透明，深色墨水效果 */
+    #fluidCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+      filter: invert(1);
+      mix-blend-mode: multiply;
+    }
+
+    /* Layer 4: 文字內容 */
+    .scene__content {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      text-align: center;
+      pointer-events: none;
+      user-select: none;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .scene__content h1 {
+      font-size: clamp(3rem, 7vw, 6rem);
+      font-weight: 200;
+      letter-spacing: 0.3em;
+      color: transparent;
+      background: linear-gradient(135deg, #1a3a6e 0%, #0f6e5a 50%, #2d1f7a 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+    }
+
+    .scene__content p {
+      margin-top: 1.5rem;
+      font-size: 0.9rem;
+      letter-spacing: 0.2em;
+      color: rgba(0, 0, 0, 0.35);
+      text-transform: uppercase;
+    }
+
+    .badge {
+      position: fixed;
+      top: 1.5rem;
+      right: 1.5rem;
+      z-index: 20;
+      font-family: ui-monospace, monospace;
+      font-size: 0.72rem;
+      color: rgba(0,0,0,0.25);
+      letter-spacing: 0.1em;
+    }
+
+    a.switch {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      z-index: 20;
+      font-family: ui-monospace, monospace;
+      font-size: 0.72rem;
+      color: rgba(0,0,0,0.4);
+      text-decoration: none;
+      letter-spacing: 0.1em;
+      border: 1px solid rgba(0,0,0,0.2);
+      padding: 0.4rem 0.9rem;
+      border-radius: 2rem;
+      transition: all 0.2s;
+    }
+    a.switch:hover { color: rgba(0,0,0,0.8); border-color: rgba(0,0,0,0.5); }
+  </style>
+</head>
+<body>
+
+<div class="scene">
+  <div class="scene__base"></div>
+  <canvas id="charCanvas"></canvas>
+  <canvas id="fluidCanvas"></canvas>
+  <div class="scene__content">
+    <h1>CHINGTECH</h1>
+    <p>擎添工業</p>
+  </div>
+</div>
+
+<div class="badge">LIGHT MODE</div>
+<a class="switch" href="../dark/">切換暗黑 →</a>
+
+<script>
+// ═══════════════════════════════════════════════
+//  LAYER 2：字符網格 (Canvas 2D)
+//  淺色版：深海軍藍字符，滑鼠靠近點亮
+// ═══════════════════════════════════════════════
+(function CharLayer() {
+  const canvas = document.getElementById('charCanvas');
+  const ctx    = canvas.getContext('2d');
+
+  const CHARS = ['C','H','I','N','G','T','E','C','H'];
+  const CELL  = 22;
+  // 淺色版字符：深藍墨水色
+  const CHAR_COLOR = (a) => `rgba(20, 30, 90, ${a})`;
+
+  let cols, rows, grid = [];
+
+  function resize() {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+    cols = Math.max(1, Math.floor(canvas.width  / CELL));
+    rows = Math.max(1, Math.floor(canvas.height / CELL));
+    const len = cols * rows;
+    const old = grid.slice();
+    grid = Array.from({ length: len }, (_, i) =>
+      old[i] ? { char: old[i].char, alpha: Math.min(old[i].alpha, 0.25) }
+             : { char: CHARS[Math.floor(Math.random() * CHARS.length)], alpha: 0 }
+    );
+  }
+
+  function activate(ex, ey) {
+    const col = Math.floor(ex / CELL);
+    const row = Math.floor(ey / CELL);
+    const r   = Math.max(1, Math.floor(2 + 1.6));
+    for (let dr = -r; dr <= r; dr++) {
+      const rr = row + dr;
+      if (rr < 0 || rr >= rows) continue;
+      for (let dc = -r; dc <= r; dc++) {
+        const cc = col + dc;
+        if (cc < 0 || cc >= cols) continue;
+        const dist = Math.sqrt(dc*dc + dr*dr);
+        if (dist > r) continue;
+        const cell = grid[rr * cols + cc];
+        if (!cell) continue;
+        if (Math.random() < 0.86 - dist / (r + 0.01) * 0.5) {
+          cell.char  = CHARS[Math.floor(Math.random() * CHARS.length)];
+          const ta   = 0.12 + (1 - dist / (r + 0.001)) * 0.40;
+          cell.alpha = Math.min(0.72, Math.max(cell.alpha, ta));
+        }
+      }
+    }
+  }
+
+  let last = performance.now();
+  function render(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `500 ${Math.floor(CELL * 0.88)}px ui-monospace, Menlo, Consolas, monospace`;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cell = grid[r * cols + c];
+        if (!cell) continue;
+        cell.alpha -= dt * 0.62;
+        if (cell.alpha <= 0.005) continue;
+        ctx.fillStyle = CHAR_COLOR(cell.alpha);
+        ctx.fillText(cell.char, c * CELL + CELL * 0.5, r * CELL + CELL * 0.54);
+      }
+    }
+    requestAnimationFrame(render);
+  }
+
+  window.addEventListener('mousemove', e => activate(e.clientX, e.clientY));
+  window.addEventListener('touchmove', e => {
+    for (const t of e.targetTouches) activate(t.clientX, t.clientY);
+  }, { passive: true });
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(render);
+})();
+
+
+// ═══════════════════════════════════════════════
+//  LAYER 3：WebGL 流體 (Navier-Stokes)
+//  淺色版：invert(1) + multiply = 墨水在紙上流動
+//  顏色配置：飽和暖色系（invert 後變成冷色墨水）
+// ═══════════════════════════════════════════════
+(function FluidLayer() {
+  const CFG = {
+    SIM_RES: 128, DYE_RES: 1440,
+    DENSITY_DISS: 2.5, VEL_DISS: 2.0,
+    PRESSURE: 0.1, PRESSURE_ITER: 20,
+    CURL: 4, SPLAT_RADIUS: 0.28, SPLAT_FORCE: 6000,
+    COLOR_SPEED: 10,
+  };
+
+  const canvas = document.getElementById('fluidCanvas');
+  canvas.width  = canvas.clientWidth;
+  canvas.height = canvas.clientHeight;
+
+  /* ── GL init ── */
+  const params = { alpha: true, depth: false, stencil: false, antialias: false };
+  let gl = canvas.getContext('webgl2', params);
+  const isGL2 = !!gl;
+  if (!gl) gl = canvas.getContext('webgl', params) || canvas.getContext('experimental-webgl', params);
+
+  let slfExt, hfExt;
+  if (isGL2) { gl.getExtension('EXT_color_buffer_float'); slfExt = gl.getExtension('OES_texture_float_linear'); }
+  else       { hfExt = gl.getExtension('OES_texture_half_float'); slfExt = gl.getExtension('OES_texture_half_float_linear'); }
+  gl.clearColor(0, 0, 0, 1);
+
+  const HF  = isGL2 ? gl.HALF_FLOAT : (hfExt ? hfExt.HALF_FLOAT_OES : gl.UNSIGNED_BYTE);
+  const LIN = slfExt ? gl.LINEAR : gl.NEAREST;
+
+  function tryFmt(iF, f) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, iF, 4, 4, 0, f, HF, null);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE ? { iF, f } : null;
+  }
+  let RGBA, RG, R;
+  if (isGL2) {
+    RGBA = tryFmt(gl.RGBA16F, gl.RGBA) || tryFmt(gl.RGBA, gl.RGBA);
+    RG   = tryFmt(gl.RG16F,   gl.RG)   || RGBA;
+    R    = tryFmt(gl.R16F,    gl.RED)  || RGBA;
+  } else { RGBA = RG = R = tryFmt(gl.RGBA, gl.RGBA); }
+
+  /* ── Shader helpers ── */
+  const VS = `precision highp float;attribute vec2 aPosition;varying vec2 vUv,vL,vR,vT,vB;uniform vec2 texelSize;
+void main(){vUv=aPosition*.5+.5;vL=vUv-vec2(texelSize.x,0.);vR=vUv+vec2(texelSize.x,0.);
+vT=vUv+vec2(0.,texelSize.y);vB=vUv-vec2(0.,texelSize.y);gl_Position=vec4(aPosition,0.,1.);}`;
+
+  function mkProg(fsSrc, defs) {
+    const hdr = defs ? defs.map(d=>`#define ${d}\n`).join('') : '';
+    const vs  = mkShader(gl.VERTEX_SHADER,   VS);
+    const fs  = mkShader(gl.FRAGMENT_SHADER, hdr + fsSrc);
+    const p   = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p,i).name; u[nm]=gl.getUniformLocation(p,nm); }
+    return { p, u, bind(){ gl.useProgram(this.p); } };
+  }
+  function mkShader(type, src) { const s = gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); return s; }
+
+  const SPLAT = mkProg(`precision highp float;precision highp sampler2D;
+varying vec2 vUv;uniform sampler2D uTarget;uniform float aspectRatio;uniform vec3 color;uniform vec2 point;uniform float radius;
+void main(){vec2 p=vUv-point;p.x*=aspectRatio;vec3 s=exp(-dot(p,p)/radius)*color;gl_FragColor=vec4(texture2D(uTarget,vUv).xyz+s,1.);}`);
+
+  const ADV = mkProg(`precision highp float;precision highp sampler2D;
+varying vec2 vUv;uniform sampler2D uVelocity,uSource;uniform vec2 texelSize,dyeTexelSize;uniform float dt,dissipation;
+vec4 bl(sampler2D sam,vec2 uv,vec2 ts){vec2 st=uv/ts-.5;vec2 iv=floor(st);vec2 fv=fract(st);
+vec4 a=texture2D(sam,(iv+vec2(.5,.5))*ts),b=texture2D(sam,(iv+vec2(1.5,.5))*ts),c=texture2D(sam,(iv+vec2(.5,1.5))*ts),d=texture2D(sam,(iv+vec2(1.5,1.5))*ts);
+return mix(mix(a,b,fv.x),mix(c,d,fv.x),fv.y);}
+void main(){
+#ifdef MANUAL_FILTERING
+vec2 coord=vUv-dt*bl(uVelocity,vUv,texelSize).xy*texelSize;vec4 res=bl(uSource,coord,dyeTexelSize);
+#else
+vec2 coord=vUv-dt*texture2D(uVelocity,vUv).xy*texelSize;vec4 res=texture2D(uSource,coord);
+#endif
+gl_FragColor=res/(1.+dissipation*dt);}`, LIN===gl.NEAREST?['MANUAL_FILTERING']:null);
+
+  const DIV  = mkProg(`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uVelocity;
+void main(){float L=texture2D(uVelocity,vL).x,R=texture2D(uVelocity,vR).x,T=texture2D(uVelocity,vT).y,B=texture2D(uVelocity,vB).y;
+vec2 C=texture2D(uVelocity,vUv).xy;if(vL.x<0.)L=-C.x;if(vR.x>1.)R=-C.x;if(vT.y>1.)T=-C.y;if(vB.y<0.)B=-C.y;
+gl_FragColor=vec4(.5*(R-L+T-B),0.,0.,1.);}`);
+
+  const CURL = mkProg(`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uVelocity;
+void main(){float L=texture2D(uVelocity,vL).y,R=texture2D(uVelocity,vR).y,T=texture2D(uVelocity,vT).x,B=texture2D(uVelocity,vB).x;
+gl_FragColor=vec4(.5*(R-L-T+B),0.,0.,1.);}`);
+
+  const VOR  = mkProg(`precision highp float;precision highp sampler2D;varying vec2 vUv,vL,vR,vT,vB;uniform sampler2D uVelocity,uCurl;uniform float curl,dt;
+void main(){float L=texture2D(uCurl,vL).x,R=texture2D(uCurl,vR).x,T=texture2D(uCurl,vT).x,B=texture2D(uCurl,vB).x,C=texture2D(uCurl,vUv).x;
+vec2 f=.5*vec2(abs(T)-abs(B),abs(R)-abs(L));f/=length(f)+.0001;f*=curl*C;f.y*=-1.;
+vec2 v=texture2D(uVelocity,vUv).xy+f*dt;gl_FragColor=vec4(clamp(v,-1000.,1000.),0.,1.);}`);
+
+  const PRES = mkProg(`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uPressure,uDivergence;
+void main(){float L=texture2D(uPressure,vL).x,R=texture2D(uPressure,vR).x,T=texture2D(uPressure,vT).x,B=texture2D(uPressure,vB).x;
+float div=texture2D(uDivergence,vUv).x;gl_FragColor=vec4((L+R+B+T-div)*.25,0.,0.,1.);}`);
+
+  const GRAD = mkProg(`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uPressure,uVelocity;
+void main(){float L=texture2D(uPressure,vL).x,R=texture2D(uPressure,vR).x,T=texture2D(uPressure,vT).x,B=texture2D(uPressure,vB).x;
+vec2 v=texture2D(uVelocity,vUv).xy-vec2(R-L,T-B);gl_FragColor=vec4(v,0.,1.);}`);
+
+  const CLEAR = mkProg(`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;uniform sampler2D uTexture;uniform float value;
+void main(){gl_FragColor=value*texture2D(uTexture,vUv);}`);
+
+  const COLOR = mkProg(`precision mediump float;uniform vec4 color;void main(){gl_FragColor=color;}`);
+
+  const DISP = mkProg(`precision highp float;precision highp sampler2D;varying vec2 vUv,vL,vR,vT,vB;uniform sampler2D uTexture;uniform vec2 texelSize;
+void main(){vec3 c=texture2D(uTexture,vUv).rgb;
+vec3 lc=texture2D(uTexture,vL).rgb,rc=texture2D(uTexture,vR).rgb,tc=texture2D(uTexture,vT).rgb,bc=texture2D(uTexture,vB).rgb;
+float dx=length(rc)-length(lc),dy=length(tc)-length(bc);
+vec3 n=normalize(vec3(dx,dy,length(texelSize)));float d=clamp(dot(n,vec3(0.,0.,1.))+.7,.7,1.);c*=d;
+float a=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c,a);}`, null);
+
+  /* ── Blit ── */
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,-1,1,1,1,1,-1]), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0,1,2,0,2,3]), gl.STATIC_DRAW);
+  gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0); gl.enableVertexAttribArray(0);
+
+  function blit(tgt, clear=false) {
+    if (tgt==null) { gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight); gl.bindFramebuffer(gl.FRAMEBUFFER,null); }
+    else           { gl.viewport(0,0,tgt.width,tgt.height); gl.bindFramebuffer(gl.FRAMEBUFFER,tgt.fbo); }
+    if (clear) { gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0);
+  }
+
+  /* ── FBO helpers ── */
+  function mkFBO(w,h,iF,f,t,p) {
+    gl.activeTexture(gl.TEXTURE0);
+    const tex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,p); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,p);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,iF,w,h,0,f,t,null);
+    const fbo=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+    gl.viewport(0,0,w,h); gl.clear(gl.COLOR_BUFFER_BIT);
+    return {tex,fbo,width:w,height:h,texelSizeX:1/w,texelSizeY:1/h,attach(id){gl.activeTexture(gl.TEXTURE0+id);gl.bindTexture(gl.TEXTURE_2D,this.tex);return id;}};
+  }
+  function mkDFBO(w,h,iF,f,t,p){let a=mkFBO(w,h,iF,f,t,p),b=mkFBO(w,h,iF,f,t,p);return{width:w,height:h,texelSizeX:a.texelSizeX,texelSizeY:a.texelSizeY,get read(){return a;},get write(){return b;},swap(){let tmp=a;a=b;b=tmp;}};}
+  function res(r){const ar=gl.drawingBufferWidth/gl.drawingBufferHeight,mn=Math.round(r),mx=Math.round(r*(ar<1?1/ar:ar));return gl.drawingBufferWidth>gl.drawingBufferHeight?{w:mx,h:mn}:{w:mn,h:mx};}
+
+  let dye, vel, div_, curl_, pres_;
+  function initFBOs() {
+    const sr=res(CFG.SIM_RES), dr=res(CFG.DYE_RES);
+    dye  = mkDFBO(dr.w,dr.h,RGBA.iF,RGBA.f,HF,LIN);
+    vel  = mkDFBO(sr.w,sr.h,RG.iF,  RG.f,  HF,LIN);
+    div_ = mkFBO( sr.w,sr.h,R.iF,   R.f,   HF,gl.NEAREST);
+    curl_= mkFBO( sr.w,sr.h,R.iF,   R.f,   HF,gl.NEAREST);
+    pres_= mkDFBO(sr.w,sr.h,R.iF,   R.f,   HF,gl.NEAREST);
+  }
+  initFBOs();
+
+  /* ── 淺色版配色：飽和暖色（invert 後變冷色墨水） ── */
+  function genColor() {
+    // 暖色偏橘/粉，invert 後變冷藍/青
+    const h = Math.random() * 0.15 + (Math.random() > 0.5 ? 0 : 0.75);
+    const { r, g, b } = hsv(h, 0.9, 0.95);
+    return { r: r * 0.22, g: g * 0.22, b: b * 0.22 };
+  }
+  function hsv(h,s,v){
+    const i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s);
+    return [[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i%6].reduce((o,x,j)=>({...o,[['r','g','b'][j]]:x}),{});
+  }
+
+  /* ── Pointer ── */
+  const ptr = { x:0, y:0, px:0, py:0, dx:0, dy:0, moved:false, color:genColor() };
+  function cdx(d){const ar=canvas.width/canvas.height;return ar<1?d*ar:d;}
+  function cdy(d){const ar=canvas.width/canvas.height;return ar>1?d/ar:d;}
+
+  window.addEventListener('mousemove', e => {
+    ptr.px=ptr.x; ptr.py=ptr.y;
+    ptr.x=e.clientX/canvas.width; ptr.y=1-e.clientY/canvas.height;
+    ptr.dx=cdx(ptr.x-ptr.px); ptr.dy=cdy(ptr.y-ptr.py);
+    ptr.moved=true;
+  });
+  window.addEventListener('touchmove', e => {
+    const t=e.targetTouches[0];
+    ptr.px=ptr.x; ptr.py=ptr.y;
+    ptr.x=t.pageX/canvas.width; ptr.y=1-t.pageY/canvas.height;
+    ptr.dx=cdx(ptr.x-ptr.px); ptr.dy=cdy(ptr.y-ptr.py);
+    ptr.moved=true;
+  }, {passive:true});
+
+  function splat(x,y,dx,dy,color){
+    SPLAT.bind();
+    const ar=canvas.width/canvas.height;
+    const r=Math.abs(ar)>1?CFG.SPLAT_RADIUS/100*ar:CFG.SPLAT_RADIUS/100;
+    gl.uniform1i(SPLAT.u.uTarget,vel.read.attach(0)); gl.uniform1f(SPLAT.u.aspectRatio,ar);
+    gl.uniform2f(SPLAT.u.point,x,y); gl.uniform3f(SPLAT.u.color,dx,dy,0); gl.uniform1f(SPLAT.u.radius,r);
+    blit(vel.write); vel.swap();
+    gl.uniform1i(SPLAT.u.uTarget,dye.read.attach(0)); gl.uniform3f(SPLAT.u.color,color.r,color.g,color.b);
+    blit(dye.write); dye.swap();
+  }
+
+  function step(dt) {
+    gl.disable(gl.BLEND);
+    CURL.bind(); gl.uniform2f(CURL.u.texelSize,vel.texelSizeX,vel.texelSizeY); gl.uniform1i(CURL.u.uVelocity,vel.read.attach(0)); blit(curl_);
+    VOR.bind();  gl.uniform2f(VOR.u.texelSize,vel.texelSizeX,vel.texelSizeY); gl.uniform1i(VOR.u.uVelocity,vel.read.attach(0)); gl.uniform1i(VOR.u.uCurl,curl_.attach(1)); gl.uniform1f(VOR.u.curl,CFG.CURL); gl.uniform1f(VOR.u.dt,dt); blit(vel.write); vel.swap();
+    DIV.bind();  gl.uniform2f(DIV.u.texelSize,vel.texelSizeX,vel.texelSizeY); gl.uniform1i(DIV.u.uVelocity,vel.read.attach(0)); blit(div_);
+    CLEAR.bind();gl.uniform1i(CLEAR.u.uTexture,pres_.read.attach(0)); gl.uniform1f(CLEAR.u.value,CFG.PRESSURE); blit(pres_.write); pres_.swap();
+    PRES.bind(); gl.uniform2f(PRES.u.texelSize,vel.texelSizeX,vel.texelSizeY); gl.uniform1i(PRES.u.uDivergence,div_.attach(0));
+    for(let i=0;i<CFG.PRESSURE_ITER;i++){gl.uniform1i(PRES.u.uPressure,pres_.read.attach(1)); blit(pres_.write); pres_.swap();}
+    GRAD.bind(); gl.uniform2f(GRAD.u.texelSize,vel.texelSizeX,vel.texelSizeY); gl.uniform1i(GRAD.u.uPressure,pres_.read.attach(0)); gl.uniform1i(GRAD.u.uVelocity,vel.read.attach(1)); blit(vel.write); vel.swap();
+    ADV.bind();  gl.uniform2f(ADV.u.texelSize,vel.texelSizeX,vel.texelSizeY);
+    if(LIN===gl.NEAREST)gl.uniform2f(ADV.u.dyeTexelSize,vel.texelSizeX,vel.texelSizeY);
+    let vt=vel.read.attach(0); gl.uniform1i(ADV.u.uVelocity,vt); gl.uniform1i(ADV.u.uSource,vt); gl.uniform1f(ADV.u.dt,dt); gl.uniform1f(ADV.u.dissipation,CFG.VEL_DISS); blit(vel.write); vel.swap();
+    if(LIN===gl.NEAREST)gl.uniform2f(ADV.u.dyeTexelSize,dye.texelSizeX,dye.texelSizeY);
+    gl.uniform1i(ADV.u.uVelocity,vel.read.attach(0)); gl.uniform1i(ADV.u.uSource,dye.read.attach(1)); gl.uniform1f(ADV.u.dissipation,CFG.DENSITY_DISS); blit(dye.write); dye.swap();
+  }
+
+  let lastT=Date.now(), colorT=0;
+  function loop(){
+    const now=Date.now(); let dt=Math.min((now-lastT)/1000,0.01667); lastT=now;
+    if(canvas.width!==canvas.clientWidth||canvas.height!==canvas.clientHeight){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;initFBOs();}
+    colorT+=dt*CFG.COLOR_SPEED; if(colorT>=1){colorT=0;ptr.color=genColor();}
+    if(ptr.moved){ptr.moved=false;splat(ptr.x,ptr.y,ptr.dx*CFG.SPLAT_FORCE,ptr.dy*CFG.SPLAT_FORCE,ptr.color);}
+    step(dt);
+    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.BLEND);
+    COLOR.bind(); gl.uniform4f(COLOR.u.color,0,0,0,0); blit(null);
+    DISP.bind(); gl.uniform2f(DISP.u.texelSize,1/gl.drawingBufferWidth,1/gl.drawingBufferHeight); gl.uniform1i(DISP.u.uTexture,dye.read.attach(0)); blit(null);
+    requestAnimationFrame(loop);
+  }
+
+  for(let i=0;i<5;i++){const c=genColor();c.r*=12;c.g*=12;c.b*=12;splat(Math.random(),Math.random(),800*(Math.random()-.5),800*(Math.random()-.5),c);}
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
